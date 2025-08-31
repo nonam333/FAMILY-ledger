@@ -3,16 +3,26 @@ import os
 import json
 from datetime import datetime
 import uuid
+from models import db, Expense, LedgerEntry
 
 app = Flask(__name__)
 
-# Replit DB simulation using local JSON files
+# Database configuration
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "a secret key"
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("DATABASE_URL")
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_recycle": 300,
+    "pool_pre_ping": True,
+}
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+# Initialize database
+db.init_app(app)
+
+# Legacy JSON file paths for migration
 DATA_DIR = 'data'
 EXPENSES_FILE = os.path.join(DATA_DIR, 'expenses.json')
 LEDGER_FILE = os.path.join(DATA_DIR, 'ledger.json')
-
-# Ensure data directory exists
-os.makedirs(DATA_DIR, exist_ok=True)
 
 def load_json_file(filepath, default_value=None):
     """Load data from JSON file, create if doesn't exist"""
@@ -105,8 +115,8 @@ def serve_static(filename):
 def get_expenses():
     """Get all expenses"""
     try:
-        expenses = load_json_file(EXPENSES_FILE, [])
-        return jsonify(expenses), 200
+        expenses = Expense.query.all()
+        return jsonify([expense.to_dict() for expense in expenses]), 200
     except Exception as e:
         print(f"Error getting expenses: {e}")
         return jsonify({'error': 'Failed to retrieve expenses'}), 500
@@ -125,44 +135,39 @@ def add_expense():
         if not is_valid:
             return jsonify({'error': error_message}), 400
         
-        # Load existing expenses
-        expenses = load_json_file(EXPENSES_FILE, [])
+        # Create new expense
+        expense = Expense(
+            id=expense_data.get('id', str(uuid.uuid4())),
+            name=expense_data['name'],
+            amount=float(expense_data['amount']),
+            date=datetime.strptime(expense_data['date'], '%Y-%m-%d').date(),
+            category=expense_data['category'],
+            paid_by=expense_data['paidBy']
+        )
         
-        # Add metadata
-        expense_data['id'] = expense_data.get('id', str(uuid.uuid4()))
-        expense_data['timestamp'] = datetime.now().isoformat()
-        expense_data['amount'] = float(expense_data['amount'])
+        db.session.add(expense)
+        db.session.commit()
         
-        # Add to list
-        expenses.append(expense_data)
-        
-        # Save to file
-        if save_json_file(EXPENSES_FILE, expenses):
-            return jsonify(expense_data), 201
-        else:
-            return jsonify({'error': 'Failed to save expense'}), 500
+        return jsonify(expense.to_dict()), 201
             
     except Exception as e:
         print(f"Error adding expense: {e}")
+        db.session.rollback()
         return jsonify({'error': 'Failed to add expense'}), 500
 
 @app.route('/api/expenses/<expense_id>', methods=['DELETE'])
 def delete_expense(expense_id):
     """Delete an expense"""
     try:
-        expenses = load_json_file(EXPENSES_FILE, [])
+        expense = Expense.query.get_or_404(expense_id)
+        db.session.delete(expense)
+        db.session.commit()
         
-        # Find and remove expense
-        expenses = [exp for exp in expenses if exp.get('id') != expense_id]
-        
-        # Save updated list
-        if save_json_file(EXPENSES_FILE, expenses):
-            return jsonify({'message': 'Expense deleted successfully'}), 200
-        else:
-            return jsonify({'error': 'Failed to delete expense'}), 500
+        return jsonify({'message': 'Expense deleted successfully'}), 200
             
     except Exception as e:
         print(f"Error deleting expense: {e}")
+        db.session.rollback()
         return jsonify({'error': 'Failed to delete expense'}), 500
 
 # API Routes for Ledger
@@ -170,8 +175,8 @@ def delete_expense(expense_id):
 def get_ledger():
     """Get all ledger entries"""
     try:
-        ledger = load_json_file(LEDGER_FILE, [])
-        return jsonify(ledger), 200
+        ledger_entries = LedgerEntry.query.all()
+        return jsonify([entry.to_dict() for entry in ledger_entries]), 200
     except Exception as e:
         print(f"Error getting ledger: {e}")
         return jsonify({'error': 'Failed to retrieve ledger entries'}), 500
@@ -190,44 +195,39 @@ def add_ledger_entry():
         if not is_valid:
             return jsonify({'error': error_message}), 400
         
-        # Load existing ledger entries
-        ledger = load_json_file(LEDGER_FILE, [])
+        # Create new ledger entry
+        ledger_entry = LedgerEntry(
+            id=ledger_data.get('id', str(uuid.uuid4())),
+            from_person=ledger_data['fromPerson'],
+            to_person=ledger_data['toPerson'],
+            amount=float(ledger_data['amount']),
+            date=datetime.strptime(ledger_data['date'], '%Y-%m-%d').date(),
+            description=ledger_data.get('description', '')
+        )
         
-        # Add metadata
-        ledger_data['id'] = ledger_data.get('id', str(uuid.uuid4()))
-        ledger_data['timestamp'] = datetime.now().isoformat()
-        ledger_data['amount'] = float(ledger_data['amount'])
+        db.session.add(ledger_entry)
+        db.session.commit()
         
-        # Add to list
-        ledger.append(ledger_data)
-        
-        # Save to file
-        if save_json_file(LEDGER_FILE, ledger):
-            return jsonify(ledger_data), 201
-        else:
-            return jsonify({'error': 'Failed to save ledger entry'}), 500
+        return jsonify(ledger_entry.to_dict()), 201
             
     except Exception as e:
         print(f"Error adding ledger entry: {e}")
+        db.session.rollback()
         return jsonify({'error': 'Failed to add ledger entry'}), 500
 
 @app.route('/api/ledger/<entry_id>', methods=['DELETE'])
 def delete_ledger_entry(entry_id):
     """Delete a ledger entry"""
     try:
-        ledger = load_json_file(LEDGER_FILE, [])
+        ledger_entry = LedgerEntry.query.get_or_404(entry_id)
+        db.session.delete(ledger_entry)
+        db.session.commit()
         
-        # Find and remove entry
-        ledger = [entry for entry in ledger if entry.get('id') != entry_id]
-        
-        # Save updated list
-        if save_json_file(LEDGER_FILE, ledger):
-            return jsonify({'message': 'Ledger entry deleted successfully'}), 200
-        else:
-            return jsonify({'error': 'Failed to delete ledger entry'}), 500
+        return jsonify({'message': 'Ledger entry deleted successfully'}), 200
             
     except Exception as e:
         print(f"Error deleting ledger entry: {e}")
+        db.session.rollback()
         return jsonify({'error': 'Failed to delete ledger entry'}), 500
 
 # Health check endpoint
@@ -253,9 +253,56 @@ def method_not_allowed(error):
 def internal_error(error):
     return jsonify({'error': 'Internal server error'}), 500
 
+def migrate_json_data():
+    """Migrate data from JSON files to database"""
+    try:
+        # Migrate expenses
+        if os.path.exists(EXPENSES_FILE):
+            expenses_data = load_json_file(EXPENSES_FILE, [])
+            for expense_data in expenses_data:
+                existing = Expense.query.get(expense_data.get('id'))
+                if not existing:
+                    expense = Expense(
+                        id=expense_data.get('id', str(uuid.uuid4())),
+                        name=expense_data['name'],
+                        amount=float(expense_data['amount']),
+                        date=datetime.strptime(expense_data['date'], '%Y-%m-%d').date(),
+                        category=expense_data['category'],
+                        paid_by=expense_data.get('paidBy', '')
+                    )
+                    db.session.add(expense)
+            
+        # Migrate ledger entries
+        if os.path.exists(LEDGER_FILE):
+            ledger_data = load_json_file(LEDGER_FILE, [])
+            for entry_data in ledger_data:
+                existing = LedgerEntry.query.get(entry_data.get('id'))
+                if not existing:
+                    ledger_entry = LedgerEntry(
+                        id=entry_data.get('id', str(uuid.uuid4())),
+                        from_person=entry_data['fromPerson'],
+                        to_person=entry_data['toPerson'],
+                        amount=float(entry_data['amount']),
+                        date=datetime.strptime(entry_data['date'], '%Y-%m-%d').date(),
+                        description=entry_data.get('description', '')
+                    )
+                    db.session.add(ledger_entry)
+        
+        db.session.commit()
+        print("Data migration completed successfully")
+    except Exception as e:
+        print(f"Error during data migration: {e}")
+        db.session.rollback()
+
 if __name__ == '__main__':
     print("Starting Family Expense Tracker server...")
     print("Visit http://localhost:5000 to access the application")
+    
+    with app.app_context():
+        # Create database tables
+        db.create_all()
+        # Migrate existing JSON data
+        migrate_json_data()
     
     # Run on port 5000 for frontend visibility
     app.run(host='0.0.0.0', port=5000, debug=True)

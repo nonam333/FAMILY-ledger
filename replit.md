@@ -20,15 +20,17 @@ Preferred communication style: Simple, everyday language.
 ### Backend Architecture
 - **Framework**: Flask (Python) for RESTful API
 - **Architecture Pattern**: Lightweight microservice design
-- **Data Storage**: File-based JSON storage system simulating database operations
+- **Data Storage**: PostgreSQL database with SQLAlchemy ORM
 - **API Design**: RESTful endpoints for CRUD operations on expenses and ledger entries
 - **Validation**: Server-side data validation for expense entries
+- **Database Models**: Expense and LedgerEntry models with proper relationships
 
 ### Data Storage Solution
-- **Primary Storage**: Local JSON files in structured data directory
-- **File Organization**: Separate files for expenses (`expenses.json`) and ledger (`ledger.json`)
-- **Data Persistence**: File-based storage with automatic directory creation
-- **Backup Strategy**: JSON format allows easy backup and migration
+- **Primary Storage**: PostgreSQL database hosted on Replit
+- **Database Tables**: `expenses` and `ledger_entries` tables with proper indexing
+- **Data Persistence**: Persistent database storage with automatic backup
+- **Migration Support**: Automatic migration from legacy JSON files to database
+- **Data Integrity**: ACID compliance and transaction support
 
 ### Application Features
 - **Expense Management**: Add, view, and categorize family expenses
@@ -51,18 +53,20 @@ Preferred communication style: Simple, everyday language.
 
 ### Backend Dependencies
 - **Flask**: Python web framework for API development
+- **Flask-SQLAlchemy**: ORM for database operations
+- **psycopg2**: PostgreSQL database adapter
 - **Built-in Libraries**: 
-  - `json` for data serialization
   - `datetime` for timestamp management
   - `uuid` for unique identifier generation
-  - `os` for file system operations
+  - `os` for environment variable access
 
 ### Development Environment
 - **Static File Serving**: Flask serves frontend assets
 - **CORS Handling**: Same-origin API requests
 - **File System**: Local storage for development and testing
 
-### No External Database
-- Application uses file-based storage instead of traditional database
-- JSON files act as lightweight database replacement
-- Suitable for small to medium-scale family expense tracking
+### Database Integration
+- Application uses PostgreSQL for reliable data storage
+- Database tables ensure data integrity and support concurrent access
+- Suitable for family expense tracking with room for scaling
+- Environment variables manage database connection securely
