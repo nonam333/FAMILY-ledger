@@ -1,0 +1,612 @@
+// Global variables
+let expenses = [];
+let ledgerEntries = [];
+let categoryChart = null;
+let memberChart = null;
+
+// API base URL for server endpoints
+const API_BASE = window.location.origin;
+
+// Initialize the application
+document.addEventListener('DOMContentLoaded', function() {
+    initializeApp();
+    setupEventListeners();
+    setDefaultDate();
+});
+
+// Initialize the application
+async function initializeApp() {
+    showLoading(true);
+    try {
+        await loadData();
+        updateUI();
+        initializeCharts();
+    } catch (error) {
+        console.error('Failed to initialize app:', error);
+        showMessage('Failed to load application data', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Setup event listeners
+function setupEventListeners() {
+    // Tab navigation
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Form submissions
+    document.getElementById('expenseForm').addEventListener('submit', handleExpenseSubmit);
+    document.getElementById('ledgerForm').addEventListener('submit', handleLedgerSubmit);
+
+    // Category filter
+    document.getElementById('categoryFilter').addEventListener('change', filterExpensesByCategory);
+}
+
+// Set default date to today
+function setDefaultDate() {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('expenseDate').value = today;
+    document.getElementById('ledgerDate').value = today;
+}
+
+// Load data from server
+async function loadData() {
+    try {
+        const [expensesResponse, ledgerResponse] = await Promise.all([
+            fetch(`${API_BASE}/api/expenses`),
+            fetch(`${API_BASE}/api/ledger`)
+        ]);
+
+        if (expensesResponse.ok) {
+            expenses = await expensesResponse.json();
+        }
+        
+        if (ledgerResponse.ok) {
+            ledgerEntries = await ledgerResponse.json();
+        }
+    } catch (error) {
+        console.error('Failed to load data:', error);
+        // Initialize with empty arrays if server is not available
+        expenses = [];
+        ledgerEntries = [];
+    }
+}
+
+// Switch tabs
+function switchTab(tabName) {
+    // Update tab buttons
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+
+    // Update tab content
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+    document.getElementById(`${tabName}-tab`).classList.add('active');
+
+    // Update charts if reports tab is selected
+    if (tabName === 'reports') {
+        setTimeout(updateCharts, 100);
+    }
+}
+
+// Handle expense form submission
+async function handleExpenseSubmit(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const expense = {
+        id: Date.now().toString(),
+        name: formData.get('name'),
+        amount: parseFloat(formData.get('amount')),
+        date: formData.get('date'),
+        category: formData.get('category'),
+        paidBy: formData.get('paidBy'),
+        timestamp: new Date().toISOString()
+    };
+
+    // Validate expense data
+    if (!validateExpense(expense)) {
+        return;
+    }
+
+    showLoading(true);
+    try {
+        const response = await fetch(`${API_BASE}/api/expenses`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(expense)
+        });
+
+        if (response.ok) {
+            expenses.push(expense);
+            e.target.reset();
+            setDefaultDate();
+            updateUI();
+            showMessage('Expense added successfully!', 'success');
+        } else {
+            throw new Error('Failed to save expense');
+        }
+    } catch (error) {
+        console.error('Failed to add expense:', error);
+        showMessage('Failed to add expense. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Handle ledger form submission
+async function handleLedgerSubmit(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const ledgerEntry = {
+        id: Date.now().toString(),
+        fromPerson: formData.get('fromPerson'),
+        toPerson: formData.get('toPerson'),
+        amount: parseFloat(formData.get('amount')),
+        date: formData.get('date'),
+        description: formData.get('description') || '',
+        timestamp: new Date().toISOString()
+    };
+
+    // Validate ledger entry
+    if (!validateLedgerEntry(ledgerEntry)) {
+        return;
+    }
+
+    showLoading(true);
+    try {
+        const response = await fetch(`${API_BASE}/api/ledger`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(ledgerEntry)
+        });
+
+        if (response.ok) {
+            ledgerEntries.push(ledgerEntry);
+            e.target.reset();
+            setDefaultDate();
+            updateUI();
+            showMessage('Ledger entry added successfully!', 'success');
+        } else {
+            throw new Error('Failed to save ledger entry');
+        }
+    } catch (error) {
+        console.error('Failed to add ledger entry:', error);
+        showMessage('Failed to add ledger entry. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Validate expense data
+function validateExpense(expense) {
+    if (!expense.name.trim()) {
+        showMessage('Please enter a description for the expense', 'error');
+        return false;
+    }
+    if (expense.amount <= 0) {
+        showMessage('Please enter a valid amount greater than 0', 'error');
+        return false;
+    }
+    if (!expense.paidBy.trim()) {
+        showMessage('Please enter who paid for this expense', 'error');
+        return false;
+    }
+    return true;
+}
+
+// Validate ledger entry
+function validateLedgerEntry(entry) {
+    if (!entry.fromPerson.trim()) {
+        showMessage('Please enter the person giving money', 'error');
+        return false;
+    }
+    if (!entry.toPerson.trim()) {
+        showMessage('Please enter the person receiving money', 'error');
+        return false;
+    }
+    if (entry.fromPerson.toLowerCase() === entry.toPerson.toLowerCase()) {
+        showMessage('From person and to person cannot be the same', 'error');
+        return false;
+    }
+    if (entry.amount <= 0) {
+        showMessage('Please enter a valid amount greater than 0', 'error');
+        return false;
+    }
+    return true;
+}
+
+// Update all UI components
+function updateUI() {
+    updateExpensesTable();
+    updateLedgerTable();
+    updateBalanceSummary();
+    updateBalanceCards();
+    updateCharts();
+}
+
+// Update expenses table
+function updateExpensesTable() {
+    const tbody = document.getElementById('expensesTableBody');
+    
+    if (expenses.length === 0) {
+        tbody.innerHTML = '<tr class="empty-state"><td colspan="6">No expenses added yet. Add your first expense above!</td></tr>';
+        return;
+    }
+
+    // Sort expenses by date (newest first)
+    const sortedExpenses = [...expenses].sort((a, b) => new Date(b.date) - new Date(a.date));
+    
+    tbody.innerHTML = sortedExpenses.map(expense => `
+        <tr class="slide-up">
+            <td>${formatDate(expense.date)}</td>
+            <td>${escapeHtml(expense.name)}</td>
+            <td>
+                <span class="category-badge category-${expense.category.toLowerCase()}">${expense.category}</span>
+            </td>
+            <td>₹${expense.amount.toFixed(2)}</td>
+            <td>${escapeHtml(expense.paidBy)}</td>
+            <td>
+                <button class="btn btn-danger btn-sm" onclick="deleteExpense('${expense.id}')">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// Update ledger table
+function updateLedgerTable() {
+    const tbody = document.getElementById('ledgerTableBody');
+    
+    if (ledgerEntries.length === 0) {
+        tbody.innerHTML = '<tr class="empty-state"><td colspan="6">No ledger entries yet. Add your first entry above!</td></tr>';
+        return;
+    }
+
+    // Sort ledger entries by date (newest first)
+    const sortedEntries = [...ledgerEntries].sort((a, b) => new Date(b.date) - new Date(a.date));
+    
+    tbody.innerHTML = sortedEntries.map(entry => `
+        <tr class="slide-up">
+            <td>${formatDate(entry.date)}</td>
+            <td>${escapeHtml(entry.fromPerson)}</td>
+            <td>${escapeHtml(entry.toPerson)}</td>
+            <td>₹${entry.amount.toFixed(2)}</td>
+            <td>${escapeHtml(entry.description) || '-'}</td>
+            <td>
+                <button class="btn btn-danger btn-sm" onclick="deleteLedgerEntry('${entry.id}')">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// Update balance summary in header
+function updateBalanceSummary() {
+    const totalExpenses = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+    document.getElementById('totalExpenses').textContent = `₹${totalExpenses.toFixed(2)}`;
+}
+
+// Calculate and update member balances
+function updateBalanceCards() {
+    const balances = calculateMemberBalances();
+    const container = document.getElementById('balanceCards');
+    
+    if (Object.keys(balances).length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No balance data available. Add some expenses or ledger entries to see balances.</p></div>';
+        return;
+    }
+
+    container.innerHTML = Object.entries(balances)
+        .sort(([, a], [, b]) => b - a) // Sort by balance (highest first)
+        .map(([person, balance]) => {
+            const isPositive = balance > 0;
+            const isNegative = balance < 0;
+            const isNeutral = balance === 0;
+            
+            let cardClass = 'balance-card ';
+            let amountClass = 'amount ';
+            let status = '';
+            
+            if (isPositive) {
+                cardClass += 'positive';
+                amountClass += 'positive';
+                status = 'Should receive money';
+            } else if (isNegative) {
+                cardClass += 'negative';
+                amountClass += 'negative';
+                status = 'Should pay money';
+            } else {
+                cardClass += 'neutral';
+                amountClass += 'neutral';
+                status = 'All settled';
+            }
+
+            return `
+                <div class="${cardClass}">
+                    <h4>${escapeHtml(person)}</h4>
+                    <div class="${amountClass}">₹${Math.abs(balance).toFixed(2)}</div>
+                    <div class="status">${status}</div>
+                </div>
+            `;
+        }).join('');
+}
+
+// Calculate member balances
+function calculateMemberBalances() {
+    const balances = {};
+
+    // Add expenses (positive for payer, negative for others)
+    expenses.forEach(expense => {
+        const payer = expense.paidBy;
+        if (!balances[payer]) balances[payer] = 0;
+        balances[payer] += expense.amount;
+    });
+
+    // Add ledger entries (money transfers)
+    ledgerEntries.forEach(entry => {
+        const from = entry.fromPerson;
+        const to = entry.toPerson;
+        
+        if (!balances[from]) balances[from] = 0;
+        if (!balances[to]) balances[to] = 0;
+        
+        balances[from] -= entry.amount; // Person giving money
+        balances[to] += entry.amount;   // Person receiving money
+    });
+
+    return balances;
+}
+
+// Filter expenses by category
+function filterExpensesByCategory() {
+    const selectedCategory = document.getElementById('categoryFilter').value;
+    const tbody = document.getElementById('expensesTableBody');
+    const rows = tbody.querySelectorAll('tr:not(.empty-state)');
+
+    rows.forEach(row => {
+        const categoryCell = row.querySelector('td:nth-child(3)');
+        if (!categoryCell) return;
+
+        const category = categoryCell.textContent.trim();
+        if (!selectedCategory || category === selectedCategory) {
+            row.style.display = '';
+            row.classList.add('fade-in');
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+// Initialize charts
+function initializeCharts() {
+    const categoryCtx = document.getElementById('categoryChart').getContext('2d');
+    const memberCtx = document.getElementById('memberChart').getContext('2d');
+
+    // Category Chart
+    categoryChart = new Chart(categoryCtx, {
+        type: 'pie',
+        data: {
+            labels: [],
+            datasets: [{
+                data: [],
+                backgroundColor: [
+                    '#4caf50', '#2196f3', '#ff9800', '#e91e63',
+                    '#9c27b0', '#00bcd4', '#8bc34a', '#ffeb3b'
+                ],
+                borderWidth: 2,
+                borderColor: '#fff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        usePointStyle: true
+                    }
+                }
+            },
+            animation: {
+                animateRotate: true,
+                duration: 1000
+            }
+        }
+    });
+
+    // Member Chart
+    memberChart = new Chart(memberCtx, {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Total Expenses',
+                data: [],
+                backgroundColor: 'rgba(76, 175, 80, 0.8)',
+                borderColor: 'rgba(76, 175, 80, 1)',
+                borderWidth: 2,
+                borderRadius: 5
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '₹' + value;
+                        }
+                    }
+                }
+            },
+            animation: {
+                duration: 1000,
+                easing: 'easeOutQuart'
+            }
+        }
+    });
+}
+
+// Update charts with current data
+function updateCharts() {
+    if (!categoryChart || !memberChart) return;
+
+    // Update category chart
+    const categoryData = {};
+    expenses.forEach(expense => {
+        categoryData[expense.category] = (categoryData[expense.category] || 0) + expense.amount;
+    });
+
+    categoryChart.data.labels = Object.keys(categoryData);
+    categoryChart.data.datasets[0].data = Object.values(categoryData);
+    categoryChart.update('active');
+
+    // Update member chart
+    const memberData = {};
+    expenses.forEach(expense => {
+        memberData[expense.paidBy] = (memberData[expense.paidBy] || 0) + expense.amount;
+    });
+
+    memberChart.data.labels = Object.keys(memberData);
+    memberChart.data.datasets[0].data = Object.values(memberData);
+    memberChart.update('active');
+}
+
+// Delete expense
+async function deleteExpense(id) {
+    if (!confirm('Are you sure you want to delete this expense?')) {
+        return;
+    }
+
+    showLoading(true);
+    try {
+        const response = await fetch(`${API_BASE}/api/expenses/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            expenses = expenses.filter(expense => expense.id !== id);
+            updateUI();
+            showMessage('Expense deleted successfully!', 'success');
+        } else {
+            throw new Error('Failed to delete expense');
+        }
+    } catch (error) {
+        console.error('Failed to delete expense:', error);
+        showMessage('Failed to delete expense. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Delete ledger entry
+async function deleteLedgerEntry(id) {
+    if (!confirm('Are you sure you want to delete this ledger entry?')) {
+        return;
+    }
+
+    showLoading(true);
+    try {
+        const response = await fetch(`${API_BASE}/api/ledger/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            ledgerEntries = ledgerEntries.filter(entry => entry.id !== id);
+            updateUI();
+            showMessage('Ledger entry deleted successfully!', 'success');
+        } else {
+            throw new Error('Failed to delete ledger entry');
+        }
+    } catch (error) {
+        console.error('Failed to delete ledger entry:', error);
+        showMessage('Failed to delete ledger entry. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Utility functions
+function formatDate(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+    });
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function showLoading(show) {
+    const loading = document.getElementById('loading');
+    if (show) {
+        loading.classList.add('show');
+    } else {
+        loading.classList.remove('show');
+    }
+}
+
+function showMessage(text, type) {
+    const message = document.getElementById('message');
+    message.textContent = text;
+    message.className = `message ${type}`;
+    message.classList.add('show');
+
+    setTimeout(() => {
+        message.classList.remove('show');
+    }, 3000);
+}
+
+// Add CSS for category badges
+const style = document.createElement('style');
+style.textContent = `
+    .category-badge {
+        padding: 4px 8px;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .category-food { background: #e8f5e8; color: #2e7d32; }
+    .category-transportation { background: #e3f2fd; color: #1565c0; }
+    .category-entertainment { background: #fff3e0; color: #ef6c00; }
+    .category-shopping { background: #fce4ec; color: #c2185b; }
+    .category-utilities { background: #f3e5f5; color: #7b1fa2; }
+    .category-healthcare { background: #e0f2f1; color: #00695c; }
+    .category-education { background: #fff8e1; color: #f57f17; }
+    .category-other { background: #f5f5f5; color: #616161; }
+    
+    .btn-sm {
+        padding: 8px 12px;
+        font-size: 0.8rem;
+    }
+`;
+document.head.appendChild(style);
