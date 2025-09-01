@@ -289,6 +289,225 @@ body {
     box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
 }
 
+/* Touch-friendly improvements */
+@media (hover: none) and (pointer: coarse) {
+    .btn:hover {
+        transform: none;
+    }
+    
+    .tab-btn:hover {
+        transform: none;
+    }
+    
+    .balance-card:hover {
+        transform: none;
+    }
+    
+    .data-table tbody tr:hover {
+        background: rgba(76, 175, 80, 0.05);
+        transform: none;
+    }
+}
+
+/* Improved button states for mobile */
+.btn:active {
+    transform: scale(0.98);
+    transition: transform 0.1s ease;
+}
+
+.tab-btn:active {
+    transform: scale(0.98);
+    transition: transform 0.1s ease;
+}
+
+/* Better focus states for accessibility */
+.form-group input:focus,
+.form-group select:focus {
+    border-width: 3px;
+}
+
+/* Smooth scrolling for tables */
+.table-container {
+    scroll-behavior: smooth;
+}
+
+/* Enhanced loading spinner for mobile */
+.spinner {
+    width: 50px;
+    height: 50px;
+    border-width: 5px;
+}
+
+/* Better message positioning on mobile */
+@media (max-width: 768px) {
+    .message {
+        top: 10px;
+        right: 10px;
+        left: 10px;
+        transform: translateY(-100%);
+        border-radius: 6px;
+        cursor: pointer;
+    }
+    
+    .message.show {
+        transform: translateY(0);
+    }
+}
+
+/* Loading Toast */
+.loading-toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+    padding: 12px 20px;
+    border-radius: 25px;
+    z-index: 1002;
+    transition: all 0.3s ease;
+    display: none;
+}
+
+.loading-toast.show {
+    transform: translateX(-50%) translateY(0);
+    display: block;
+}
+
+.loading-toast-content {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.mini-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top: 2px solid white;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+/* Enhanced form styling */
+.form-group {
+    position: relative;
+}
+
+.form-group input:invalid,
+.form-group select:invalid {
+    border-color: #f44336;
+}
+
+.form-group input:valid,
+.form-group select:valid {
+    border-color: #4caf50;
+}
+
+/* Better visual feedback */
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none !important;
+}
+
+/* Improved table styling */
+.data-table tbody tr:nth-child(even) {
+    background-color: rgba(248, 249, 250, 0.5);
+}
+
+/* Enhanced category badges */
+.category-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.category-badge::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: currentColor;
+    opacity: 0.7;
+}
+
+/* Status indicators */
+.status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    padding: 4px 8px;
+    border-radius: 12px;
+    font-weight: 500;
+}
+
+.status-indicator.positive {
+    background: rgba(76, 175, 80, 0.1);
+    color: #2e7d32;
+}
+
+.status-indicator.negative {
+    background: rgba(244, 67, 54, 0.1);
+    color: #c62828;
+}
+
+.status-indicator.neutral {
+    background: rgba(96, 125, 139, 0.1);
+    color: #455a64;
+}
+
+/* Accessibility improvements */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Focus indicators */
+*:focus {
+    outline: 2px solid #4caf50;
+    outline-offset: 2px;
+}
+
+.btn:focus {
+    outline-color: #2e7d32;
+}
+
+/* Print styles */
+@media print {
+    .nav-tabs,
+    .loading,
+    .message,
+    .loading-toast,
+    .btn {
+        display: none !important;
+    }
+    
+    .container {
+        box-shadow: none;
+        padding: 0;
+    }
+    
+    .header {
+        background: #2d5a27 !important;
+        -webkit-print-color-adjust: exact;
+    }
+    
+    .data-table {
+        font-size: 12px;
+    }
+}
+
 /* Tables */
 .table-section h3 {
     color: #2d5a27;
@@ -522,27 +741,62 @@ body {
     color: white;
 }
 
-/* Responsive Design */
+/* Enhanced Mobile Responsiveness */
 @media (max-width: 768px) {
     .container {
-        padding: 15px;
+        padding: 10px;
+        margin: 0;
+        min-height: 100vh;
+    }
+
+    .header {
+        padding: 20px 15px;
+        margin-bottom: 20px;
+        border-radius: 10px;
     }
 
     .header h1 {
-        font-size: 2rem;
+        font-size: 1.8rem;
+        margin-bottom: 10px;
     }
 
     .balance-summary {
         flex-direction: column;
-        gap: 15px;
+        gap: 10px;
+        margin-top: 15px;
+    }
+
+    .balance-item .amount {
+        font-size: 1.4rem;
     }
 
     .nav-tabs {
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin-bottom: 20px;
     }
 
     .tab-btn {
-        text-align: left;
+        padding: 12px 8px;
+        font-size: 0.9rem;
+        text-align: center;
+        min-height: 50px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .tab-btn i {
+        margin-right: 0;
+        margin-bottom: 4px;
+        font-size: 1.2rem;
+    }
+
+    .expense-form, .ledger-form, .pocket-money-form {
+        padding: 15px;
+        margin-bottom: 20px;
     }
 
     .form-row {
@@ -550,43 +804,135 @@ body {
         gap: 15px;
     }
 
+    .form-group input,
+    .form-group select {
+        padding: 14px 15px;
+        font-size: 1.1rem;
+        min-height: 50px;
+    }
+
+    .btn {
+        padding: 14px 20px;
+        font-size: 1.1rem;
+        min-height: 50px;
+        width: 100%;
+    }
+
     .charts-container {
         grid-template-columns: 1fr;
         gap: 20px;
     }
 
+    .chart-container {
+        height: 250px;
+    }
+
     .balance-cards {
         grid-template-columns: 1fr;
+        gap: 15px;
     }
 
     .table-container {
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 8px;
     }
 
     .data-table {
-        min-width: 600px;
-    }
-}
-
-@media (max-width: 480px) {
-    .header {
-        padding: 20px;
+        min-width: 650px;
+        font-size: 0.9rem;
     }
 
-    .header h1 {
-        font-size: 1.5rem;
+    .data-table th,
+    .data-table td {
+        padding: 12px 8px;
+        white-space: nowrap;
     }
 
-    .balance-item .amount {
-        font-size: 1.4rem;
+    .btn-sm {
+        padding: 6px 10px;
+        font-size: 0.8rem;
+        min-height: auto;
+        width: auto;
+    }
+
+    .filter-section {
+        padding: 15px;
+        margin-bottom: 20px;
     }
 
     .section-header h2 {
-        font-size: 1.4rem;
+        font-size: 1.5rem;
+    }
+
+    .table-section h3 {
+        font-size: 1.2rem;
+        margin-bottom: 10px;
+    }
+}
+
+/* Ultra-small mobile devices */
+@media (max-width: 480px) {
+    .container {
+        padding: 8px;
+    }
+
+    .header {
+        padding: 15px 12px;
+    }
+
+    .header h1 {
+        font-size: 1.6rem;
+    }
+
+    .nav-tabs {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+    }
+
+    .tab-btn {
+        padding: 10px 6px;
+        font-size: 0.8rem;
+        min-height: 45px;
+    }
+
+    .tab-btn i {
+        font-size: 1rem;
+    }
+
+    .expense-form, .ledger-form, .pocket-money-form {
+        padding: 12px;
+    }
+
+    .form-group input,
+    .form-group select {
+        font-size: 1rem;
+    }
+
+    .data-table {
+        min-width: 550px;
+        font-size: 0.85rem;
+    }
+
+    .data-table th,
+    .data-table td {
+        padding: 10px 6px;
+    }
+
+    .balance-card {
+        padding: 15px;
+    }
+
+    .balance-card h4 {
+        font-size: 1.1rem;
+    }
+
+    .balance-card .amount {
+        font-size: 1.6rem;
     }
 
     .chart-container {
-        height: 250px;
+        height: 220px;
     }
 }
 

@@ -44,6 +44,12 @@ function setupEventListeners() {
 
     // Category filter
     document.getElementById('categoryFilter').addEventListener('change', filterExpensesByCategory);
+    
+    // Add keyboard shortcuts
+    document.addEventListener('keydown', handleKeyboardShortcuts);
+    
+    // Add auto-save functionality for forms
+    setupAutoSave();
 }
 
 // Set default date to today
@@ -137,8 +143,9 @@ async function handleExpenseSubmit(e) {
             expenses.push(expense);
             e.target.reset();
             setDefaultDate();
+            clearFormData('expenseForm');
             updateUI();
-            showMessage('Expense added successfully!', 'success');
+            showMessage('Expense added successfully! 🎉', 'success');
         } else {
             throw new Error('Failed to save expense');
         }
@@ -184,8 +191,9 @@ async function handleLedgerSubmit(e) {
             ledgerEntries.push(ledgerEntry);
             e.target.reset();
             setDefaultDate();
+            clearFormData('ledgerForm');
             updateUI();
-            showMessage('Ledger entry added successfully!', 'success');
+            showMessage('Ledger entry added successfully! 📝', 'success');
         } else {
             throw new Error('Failed to save ledger entry');
         }
@@ -231,8 +239,9 @@ async function handlePocketMoneySubmit(e) {
             pocketMoneyEntries.push(pocketMoneyEntry);
             e.target.reset();
             setDefaultDate();
+            clearFormData('pocketMoneyForm');
             updateUI();
-            showMessage('Pocket money entry added successfully!', 'success');
+            showMessage('Pocket money entry added successfully! 💰', 'success');
         } else {
             throw new Error('Failed to save pocket money entry');
         }
@@ -248,14 +257,27 @@ async function handlePocketMoneySubmit(e) {
 function validateExpense(expense) {
     if (!expense.name.trim()) {
         showMessage('Please enter a description for the expense', 'error');
+        document.getElementById('expenseName').focus();
         return false;
     }
-    if (expense.amount <= 0) {
+    if (expense.amount <= 0 || isNaN(expense.amount)) {
         showMessage('Please enter a valid amount greater than 0', 'error');
+        document.getElementById('expenseAmount').focus();
+        return false;
+    }
+    if (!expense.category) {
+        showMessage('Please select a category for this expense', 'error');
+        document.getElementById('expenseCategory').focus();
         return false;
     }
     if (!expense.paidBy.trim()) {
         showMessage('Please enter who paid for this expense', 'error');
+        document.getElementById('expensePaidBy').focus();
+        return false;
+    }
+    if (!expense.date) {
+        showMessage('Please select a date for this expense', 'error');
+        document.getElementById('expenseDate').focus();
         return false;
     }
     return true;
@@ -265,18 +287,27 @@ function validateExpense(expense) {
 function validateLedgerEntry(entry) {
     if (!entry.fromPerson.trim()) {
         showMessage('Please enter the person giving money', 'error');
+        document.getElementById('ledgerFrom').focus();
         return false;
     }
     if (!entry.toPerson.trim()) {
         showMessage('Please enter the person receiving money', 'error');
+        document.getElementById('ledgerTo').focus();
         return false;
     }
-    if (entry.fromPerson.toLowerCase() === entry.toPerson.toLowerCase()) {
+    if (entry.fromPerson.toLowerCase().trim() === entry.toPerson.toLowerCase().trim()) {
         showMessage('From person and to person cannot be the same', 'error');
+        document.getElementById('ledgerTo').focus();
         return false;
     }
-    if (entry.amount <= 0) {
+    if (entry.amount <= 0 || isNaN(entry.amount)) {
         showMessage('Please enter a valid amount greater than 0', 'error');
+        document.getElementById('ledgerAmount').focus();
+        return false;
+    }
+    if (!entry.date) {
+        showMessage('Please select a date for this transaction', 'error');
+        document.getElementById('ledgerDate').focus();
         return false;
     }
     return true;
@@ -286,14 +317,22 @@ function validateLedgerEntry(entry) {
 function validatePocketMoney(entry) {
     if (!entry.personName.trim()) {
         showMessage('Please enter the person name', 'error');
+        document.getElementById('pocketPersonName').focus();
         return false;
     }
     if (!entry.givenBy.trim()) {
         showMessage('Please enter who gave the money', 'error');
+        document.getElementById('pocketGivenBy').focus();
         return false;
     }
-    if (entry.amount <= 0) {
+    if (entry.amount <= 0 || isNaN(entry.amount)) {
         showMessage('Please enter a valid amount greater than 0', 'error');
+        document.getElementById('pocketAmount').focus();
+        return false;
+    }
+    if (!entry.date) {
+        showMessage('Please select a date for this entry', 'error');
+        document.getElementById('pocketDate').focus();
         return false;
     }
     return true;
@@ -695,10 +734,22 @@ function escapeHtml(text) {
 
 function showLoading(show) {
     const loading = document.getElementById('loading');
+    const loadingToast = document.getElementById('loadingToast');
+    
     if (show) {
         loading.classList.add('show');
+        loadingToast.classList.add('show');
+        // Disable form submissions during loading
+        document.querySelectorAll('form button[type="submit"]').forEach(btn => {
+            btn.disabled = true;
+        });
     } else {
         loading.classList.remove('show');
+        loadingToast.classList.remove('show');
+        // Re-enable form submissions
+        document.querySelectorAll('form button[type="submit"]').forEach(btn => {
+            btn.disabled = false;
+        });
     }
 }
 
@@ -708,9 +759,16 @@ function showMessage(text, type) {
     message.className = `message ${type}`;
     message.classList.add('show');
 
+    // Auto-hide success messages after 3 seconds, error messages after 5 seconds
+    const timeout = type === 'error' ? 5000 : 3000;
     setTimeout(() => {
         message.classList.remove('show');
-    }, 3000);
+    }, timeout);
+    
+    // Allow manual dismissal by clicking
+    message.onclick = () => {
+        message.classList.remove('show');
+    };
 }
 
 // Add CSS for category badges
@@ -739,3 +797,155 @@ style.textContent = `
     }
 `;
 document.head.appendChild(style);
+
+// Keyboard shortcuts
+function handleKeyboardShortcuts(e) {
+    // Ctrl/Cmd + Enter to submit active form
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        const activeForm = document.querySelector('form:has(input:focus), form:has(select:focus)');
+        if (activeForm) {
+            e.preventDefault();
+            activeForm.querySelector('button[type="submit"]').click();
+        }
+    }
+    
+    // Tab navigation shortcuts
+    if (e.altKey) {
+        switch(e.key) {
+            case '1':
+                e.preventDefault();
+                switchTab('expenses');
+                break;
+            case '2':
+                e.preventDefault();
+                switchTab('ledger');
+                break;
+            case '3':
+                e.preventDefault();
+                switchTab('pocket-money');
+                break;
+            case '4':
+                e.preventDefault();
+                switchTab('reports');
+                break;
+            case '5':
+                e.preventDefault();
+                switchTab('balances');
+                break;
+        }
+    }
+}
+
+// Auto-save form data to localStorage
+function setupAutoSave() {
+    const forms = ['expenseForm', 'ledgerForm', 'pocketMoneyForm'];
+    
+    forms.forEach(formId => {
+        const form = document.getElementById(formId);
+        if (form) {
+            // Load saved data on page load
+            loadFormData(formId);
+            
+            // Save data on input change
+            form.addEventListener('input', () => saveFormData(formId));
+            form.addEventListener('change', () => saveFormData(formId));
+            
+            // Clear saved data on successful submission
+            form.addEventListener('submit', () => {
+                setTimeout(() => clearFormData(formId), 1000);
+            });
+        }
+    });
+}
+
+function saveFormData(formId) {
+    const form = document.getElementById(formId);
+    const formData = new FormData(form);
+    const data = {};
+    
+    for (let [key, value] of formData.entries()) {
+        data[key] = value;
+    }
+    
+    localStorage.setItem(`${formId}_autosave`, JSON.stringify(data));
+}
+
+function loadFormData(formId) {
+    const saved = localStorage.getItem(`${formId}_autosave`);
+    if (saved) {
+        try {
+            const data = JSON.parse(saved);
+            const form = document.getElementById(formId);
+            
+            Object.entries(data).forEach(([key, value]) => {
+                const input = form.querySelector(`[name="${key}"]`);
+                if (input && value) {
+                    input.value = value;
+                }
+            });
+        } catch (e) {
+            console.warn('Failed to load auto-saved form data:', e);
+        }
+    }
+}
+
+function clearFormData(formId) {
+    localStorage.removeItem(`${formId}_autosave`);
+}
+
+// Enhanced table animations
+function animateTableUpdate(tableId, newRowsHtml) {
+    const tbody = document.querySelector(`#${tableId} tbody`);
+    
+    // Fade out existing rows
+    const existingRows = tbody.querySelectorAll('tr:not(.empty-state)');
+    existingRows.forEach(row => {
+        row.style.opacity = '0.5';
+        row.style.transform = 'translateX(-10px)';
+    });
+    
+    // Update content after short delay
+    setTimeout(() => {
+        tbody.innerHTML = newRowsHtml;
+        
+        // Animate in new rows
+        const newRows = tbody.querySelectorAll('tr:not(.empty-state)');
+        newRows.forEach((row, index) => {
+            row.style.opacity = '0';
+            row.style.transform = 'translateY(20px)';
+            
+            setTimeout(() => {
+                row.style.transition = 'all 0.3s ease';
+                row.style.opacity = '1';
+                row.style.transform = 'translateY(0)';
+            }, index * 50);
+        });
+    }, 200);
+}
+
+// Performance optimization: debounce expensive operations
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
+}
+
+// Debounced chart updates
+const debouncedChartUpdate = debounce(updateCharts, 300);
+
+// Replace direct updateCharts calls with debounced version in updateUI
+const originalUpdateUI = updateUI;
+updateUI = function() {
+    updateExpensesTable();
+    updateLedgerTable();
+    updatePocketMoneyTable();
+    updateBalanceSummary();
+    updateBalanceCards();
+    debouncedChartUpdate();
+};
