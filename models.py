@@ -50,3 +50,25 @@ class LedgerEntry(db.Model):
             'description': self.description,
             'timestamp': self.timestamp.isoformat()
         }
+
+class PocketMoney(db.Model):
+    __tablename__ = 'pocket_money'
+    
+    id = db.Column(db.String(50), primary_key=True)
+    person_name = db.Column(db.String(100), nullable=False)
+    amount = db.Column(db.Float, nullable=False)
+    date = db.Column(db.Date, nullable=False)
+    given_by = db.Column(db.String(100), nullable=False)
+    purpose = db.Column(db.String(255), default='')
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'personName': self.person_name,
+            'amount': self.amount,
+            'date': self.date.isoformat(),
+            'givenBy': self.given_by,
+            'purpose': self.purpose,
+            'timestamp': self.timestamp.isoformat()
+        }

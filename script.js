@@ -1,6 +1,7 @@
 // Global variables
 let expenses = [];
 let ledgerEntries = [];
+let pocketMoneyEntries = [];
 let categoryChart = null;
 let memberChart = null;
 
@@ -39,6 +40,7 @@ function setupEventListeners() {
     // Form submissions
     document.getElementById('expenseForm').addEventListener('submit', handleExpenseSubmit);
     document.getElementById('ledgerForm').addEventListener('submit', handleLedgerSubmit);
+    document.getElementById('pocketMoneyForm').addEventListener('submit', handlePocketMoneySubmit);
 
     // Category filter
     document.getElementById('categoryFilter').addEventListener('change', filterExpensesByCategory);
@@ -49,14 +51,16 @@ function setDefaultDate() {
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('expenseDate').value = today;
     document.getElementById('ledgerDate').value = today;
+    document.getElementById('pocketDate').value = today;
 }
 
 // Load data from server
 async function loadData() {
     try {
-        const [expensesResponse, ledgerResponse] = await Promise.all([
+        const [expensesResponse, ledgerResponse, pocketMoneyResponse] = await Promise.all([
             fetch(`${API_BASE}/api/expenses`),
-            fetch(`${API_BASE}/api/ledger`)
+            fetch(`${API_BASE}/api/ledger`),
+            fetch(`${API_BASE}/api/pocket-money`)
         ]);
 
         if (expensesResponse.ok) {
@@ -66,11 +70,16 @@ async function loadData() {
         if (ledgerResponse.ok) {
             ledgerEntries = await ledgerResponse.json();
         }
+        
+        if (pocketMoneyResponse.ok) {
+            pocketMoneyEntries = await pocketMoneyResponse.json();
+        }
     } catch (error) {
         console.error('Failed to load data:', error);
         // Initialize with empty arrays if server is not available
         expenses = [];
         ledgerEntries = [];
+        pocketMoneyEntries = [];
     }
 }
 
@@ -188,6 +197,53 @@ async function handleLedgerSubmit(e) {
     }
 }
 
+// Handle pocket money form submission
+async function handlePocketMoneySubmit(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const pocketMoneyEntry = {
+        id: Date.now().toString(),
+        personName: formData.get('personName'),
+        amount: parseFloat(formData.get('amount')),
+        date: formData.get('date'),
+        givenBy: formData.get('givenBy'),
+        purpose: formData.get('purpose') || '',
+        timestamp: new Date().toISOString()
+    };
+
+    // Validate pocket money entry
+    if (!validatePocketMoney(pocketMoneyEntry)) {
+        return;
+    }
+
+    showLoading(true);
+    try {
+        const response = await fetch(`${API_BASE}/api/pocket-money`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(pocketMoneyEntry)
+        });
+
+        if (response.ok) {
+            pocketMoneyEntries.push(pocketMoneyEntry);
+            e.target.reset();
+            setDefaultDate();
+            updateUI();
+            showMessage('Pocket money entry added successfully!', 'success');
+        } else {
+            throw new Error('Failed to save pocket money entry');
+        }
+    } catch (error) {
+        console.error('Failed to add pocket money entry:', error);
+        showMessage('Failed to add pocket money entry. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
 // Validate expense data
 function validateExpense(expense) {
     if (!expense.name.trim()) {
@@ -226,10 +282,28 @@ function validateLedgerEntry(entry) {
     return true;
 }
 
+// Validate pocket money entry
+function validatePocketMoney(entry) {
+    if (!entry.personName.trim()) {
+        showMessage('Please enter the person name', 'error');
+        return false;
+    }
+    if (!entry.givenBy.trim()) {
+        showMessage('Please enter who gave the money', 'error');
+        return false;
+    }
+    if (entry.amount <= 0) {
+        showMessage('Please enter a valid amount greater than 0', 'error');
+        return false;
+    }
+    return true;
+}
+
 // Update all UI components
 function updateUI() {
     updateExpensesTable();
     updateLedgerTable();
+    updatePocketMoneyTable();
     updateBalanceSummary();
     updateBalanceCards();
     updateCharts();
@@ -342,6 +416,34 @@ function updateBalanceCards() {
                 </div>
             `;
         }).join('');
+}
+
+// Update pocket money table
+function updatePocketMoneyTable() {
+    const tbody = document.getElementById('pocketMoneyTableBody');
+    
+    if (pocketMoneyEntries.length === 0) {
+        tbody.innerHTML = '<tr class="empty-state"><td colspan="6">No pocket money records yet. Add your first entry above!</td></tr>';
+        return;
+    }
+
+    // Sort pocket money entries by date (newest first)
+    const sortedEntries = [...pocketMoneyEntries].sort((a, b) => new Date(b.date) - new Date(a.date));
+    
+    tbody.innerHTML = sortedEntries.map(entry => `
+        <tr class="slide-up">
+            <td>${formatDate(entry.date)}</td>
+            <td>${escapeHtml(entry.personName)}</td>
+            <td>₹${entry.amount.toFixed(2)}</td>
+            <td>${escapeHtml(entry.givenBy)}</td>
+            <td>${escapeHtml(entry.purpose) || '-'}</td>
+            <td>
+                <button class="btn btn-danger btn-sm" onclick="deletePocketMoney('${entry.id}')">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+        </tr>
+    `).join('');
 }
 
 // Calculate member balances
@@ -543,6 +645,33 @@ async function deleteLedgerEntry(id) {
     } catch (error) {
         console.error('Failed to delete ledger entry:', error);
         showMessage('Failed to delete ledger entry. Please try again.', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Delete pocket money entry
+async function deletePocketMoney(id) {
+    if (!confirm('Are you sure you want to delete this pocket money entry?')) {
+        return;
+    }
+
+    showLoading(true);
+    try {
+        const response = await fetch(`${API_BASE}/api/pocket-money/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (response.ok) {
+            pocketMoneyEntries = pocketMoneyEntries.filter(entry => entry.id !== id);
+            updateUI();
+            showMessage('Pocket money entry deleted successfully!', 'success');
+        } else {
+            throw new Error('Failed to delete pocket money entry');
+        }
+    } catch (error) {
+        console.error('Failed to delete pocket money entry:', error);
+        showMessage('Failed to delete pocket money entry. Please try again.', 'error');
     } finally {
         showLoading(false);
     }

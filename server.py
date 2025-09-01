@@ -3,7 +3,7 @@ import os
 import json
 from datetime import datetime
 import uuid
-from models import db, Expense, LedgerEntry
+from models import db, Expense, LedgerEntry, PocketMoney
 
 app = Flask(__name__)
 
@@ -23,6 +23,7 @@ db.init_app(app)
 DATA_DIR = 'data'
 EXPENSES_FILE = os.path.join(DATA_DIR, 'expenses.json')
 LEDGER_FILE = os.path.join(DATA_DIR, 'ledger.json')
+POCKET_MONEY_FILE = os.path.join(DATA_DIR, 'pocket_money.json')
 
 def load_json_file(filepath, default_value=None):
     """Load data from JSON file, create if doesn't exist"""
@@ -96,6 +97,29 @@ def validate_ledger_entry(ledger_data):
     # Validate date format
     try:
         datetime.strptime(ledger_data['date'], '%Y-%m-%d')
+    except ValueError:
+        return False, "Invalid date format. Use YYYY-MM-DD"
+    
+    return True, None
+
+def validate_pocket_money(pocket_data):
+    """Validate pocket money data"""
+    required_fields = ['personName', 'amount', 'date', 'givenBy']
+    
+    for field in required_fields:
+        if field not in pocket_data or not pocket_data[field]:
+            return False, f"Missing required field: {field}"
+    
+    try:
+        amount = float(pocket_data['amount'])
+        if amount <= 0:
+            return False, "Amount must be greater than 0"
+    except (ValueError, TypeError):
+        return False, "Invalid amount format"
+    
+    # Validate date format
+    try:
+        datetime.strptime(pocket_data['date'], '%Y-%m-%d')
     except ValueError:
         return False, "Invalid date format. Use YYYY-MM-DD"
     
@@ -230,6 +254,66 @@ def delete_ledger_entry(entry_id):
         db.session.rollback()
         return jsonify({'error': 'Failed to delete ledger entry'}), 500
 
+# API Routes for Pocket Money
+@app.route('/api/pocket-money', methods=['GET'])
+def get_pocket_money():
+    """Get all pocket money entries"""
+    try:
+        pocket_money_entries = PocketMoney.query.all()
+        return jsonify([entry.to_dict() for entry in pocket_money_entries]), 200
+    except Exception as e:
+        print(f"Error getting pocket money: {e}")
+        return jsonify({'error': 'Failed to retrieve pocket money entries'}), 500
+
+@app.route('/api/pocket-money', methods=['POST'])
+def add_pocket_money():
+    """Add a new pocket money entry"""
+    try:
+        pocket_data = request.get_json()
+        
+        if not pocket_data:
+            return jsonify({'error': 'No data provided'}), 400
+        
+        # Validate pocket money data
+        is_valid, error_message = validate_pocket_money(pocket_data)
+        if not is_valid:
+            return jsonify({'error': error_message}), 400
+        
+        # Create new pocket money entry
+        pocket_money = PocketMoney(
+            id=pocket_data.get('id', str(uuid.uuid4())),
+            person_name=pocket_data['personName'],
+            amount=float(pocket_data['amount']),
+            date=datetime.strptime(pocket_data['date'], '%Y-%m-%d').date(),
+            given_by=pocket_data['givenBy'],
+            purpose=pocket_data.get('purpose', '')
+        )
+        
+        db.session.add(pocket_money)
+        db.session.commit()
+        
+        return jsonify(pocket_money.to_dict()), 201
+            
+    except Exception as e:
+        print(f"Error adding pocket money: {e}")
+        db.session.rollback()
+        return jsonify({'error': 'Failed to add pocket money'}), 500
+
+@app.route('/api/pocket-money/<entry_id>', methods=['DELETE'])
+def delete_pocket_money(entry_id):
+    """Delete a pocket money entry"""
+    try:
+        pocket_money = PocketMoney.query.get_or_404(entry_id)
+        db.session.delete(pocket_money)
+        db.session.commit()
+        
+        return jsonify({'message': 'Pocket money entry deleted successfully'}), 200
+            
+    except Exception as e:
+        print(f"Error deleting pocket money: {e}")
+        db.session.rollback()
+        return jsonify({'error': 'Failed to delete pocket money entry'}), 500
+
 # Health check endpoint
 @app.route('/api/health', methods=['GET'])
 def health_check():
@@ -287,6 +371,22 @@ def migrate_json_data():
                         description=entry_data.get('description', '')
                     )
                     db.session.add(ledger_entry)
+        
+        # Migrate pocket money entries
+        if os.path.exists(POCKET_MONEY_FILE):
+            pocket_data = load_json_file(POCKET_MONEY_FILE, [])
+            for entry_data in pocket_data:
+                existing = PocketMoney.query.get(entry_data.get('id'))
+                if not existing:
+                    pocket_money = PocketMoney(
+                        id=entry_data.get('id', str(uuid.uuid4())),
+                        person_name=entry_data['personName'],
+                        amount=float(entry_data['amount']),
+                        date=datetime.strptime(entry_data['date'], '%Y-%m-%d').date(),
+                        given_by=entry_data['givenBy'],
+                        purpose=entry_data.get('purpose', '')
+                    )
+                    db.session.add(pocket_money)
         
         db.session.commit()
         print("Data migration completed successfully")

@@ -172,7 +172,7 @@ body {
 }
 
 /* Forms */
-.expense-form, .ledger-form {
+.expense-form, .ledger-form, .pocket-money-form {
     background: #f8f9fa;
     padding: 25px;
     border-radius: 12px;
